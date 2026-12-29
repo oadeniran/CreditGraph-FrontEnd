@@ -68,7 +68,8 @@ export default function ProfileTab({ walletAddress, dash, requestWallet, disconn
         <h2>Understand your score</h2>
         <p>Review how scoring, repaying loans and eligible vouches can affect your borrowing capacity.</p>
         <div className="actions topgap">
-          <Link className="btn subtle" href="/docs/identity">Scoring guide <Icon name="link" /></Link>
+          <Link className="btn subtle" href="/docs/identity">Credit identity guide <Icon name="link" /></Link>
+          <Link className="btn subtle" href="/docs/scoring">Scoring inputs and limitations <Icon name="link" /></Link>
           {hasIdentity && <button className="btn subtle" onClick={() => setShowAdvice(true)}>Build credit</button>}
         </div>
       </section>

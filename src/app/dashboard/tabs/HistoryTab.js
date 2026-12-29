@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { api } from "@/lib/api";
 import { useChain } from "@/lib/chainContext";
 import { useChainData } from "@/lib/useChainData";
@@ -75,6 +76,7 @@ export default function HistoryTab({ walletAddress, requestWallet }) {
           </>
         )}
       </section>
+      <Link className="btn subtle topgap" href="/docs/indexing">How Activity updates</Link>
     </>
   );
 }

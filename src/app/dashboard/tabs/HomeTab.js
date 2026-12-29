@@ -41,6 +41,7 @@ export default function HomeTab({ dash, walletAddress, requestWallet }) {
             {hasIdentity && <button className="btn primary" onClick={openBorrow} disabled={working || !user.headroom_usdc}>Borrow USDC</button>}
             {user?.has_identity === false && <Link className="btn primary" href="/dashboard/identity">Create identity <Icon name="arrow" /></Link>}
             <Link className="btn subtle" href="/docs/borrow">Borrower guide <Icon name="link" /></Link>
+            <Link className="btn subtle" href="/docs/underwriting">How underwriting works <Icon name="link" /></Link>
           </div>
         </div>
         <div className="ring" aria-hidden="true"><NetworkArt /></div>

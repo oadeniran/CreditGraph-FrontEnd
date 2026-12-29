@@ -11,6 +11,11 @@
         "Start with a network",
         "Open Markets and pick the network you want to inspect. Compare liquidity, utilization and estimated rates before deciding whether to connect. Network selection changes the data view. When you prepare a transaction, verify that the wallet is on the selected network."
       ]
+    ],
+    "related": [
+      "agents",
+      "underwriting",
+      "indexing"
     ]
   },
   "identity": {
@@ -23,12 +28,17 @@
       ],
       [
         "Underwriting and finalization",
-        "Underwriters evaluate signals and submit a score. Where a challenge window applies, the score may appear as pending until it can be finalized. Once available, the score breakdown shows the contributing factors, their weights and the explanation associated with the score."
+        "The backend computes a score and authorized underwriters sign the shared result. A score can remain pending until the network’s challenge window ends. When the score includes a reason hash, Identity offers a breakdown. See Scoring inputs and limitations for the distinction between chain data and demo inputs."
       ],
       [
         "Credit limit and headroom",
         "The limit is your borrowing ceiling. Headroom is the amount still available after accounting for existing obligations and protocol constraints. Both can change when your score, vouches or loan balance changes."
       ]
+    ],
+    "related": [
+      "underwriting",
+      "scoring",
+      "agents"
     ]
   },
   "borrow": {
@@ -85,6 +95,108 @@
       ]
     ]
   },
+  "agents": {
+    "title": "Agents and roles",
+    "intro": "Learn which accounts sign credit scores, how they become eligible to sign on each network, and where to check their status.",
+    "sections": [
+      [
+        "What underwriters do",
+        "The backend calculates a score and tier once. The configured underwriter accounts sign that shared result, and the backend submits it to the scoring oracle. The signatures authorize one result. Each signer does not run a separate credit assessment."
+      ],
+      [
+        "How bootstrap prepares agents",
+        "At backend startup, bootstrap runs for each configured network. It checks the RPC connection and chain ID, reads the minimum stake, and checks whether each configured account already has the Underwriter role. For accounts that need setup, bootstrap can fund gas or USDC, approve spending, and register the account with a stake. These steps can submit transactions and spend funds on mainnet."
+      ],
+      [
+        "Why registration is network-specific",
+        "The backend uses the configured signer accounts across networks, but their stake and authorization are checked on the selected chain. The score signatures also bind to that chain and its scoring oracle. An active record on one chain does not establish eligibility on another."
+      ],
+      [
+        "Where to inspect agents",
+        "Open Markets and select Protocol reserves & underwriters. The app reads public records for the configured underwriters through <code>GET /api/agents?chain=…</code>. The records identify the account, its onchain role, stake, and active flag. The active flag is a registry field. It does not measure uptime or the ability to submit a new score."
+      ],
+      [
+        "When a score cannot be submitted",
+        "CreditGraph checks authorization for every configured signer before submitting. One account that lacks the required role on that network can block the request. Check the selected network and the deployed registry before reviewing bootstrap logs. Never include signing credentials in a support request."
+      ],
+      [
+        "Other registry roles",
+        "The registry can represent DataCollector, PoolManager, and Recovery roles. Startup bootstrap registers the configured agents as Underwriters. A role name in the registry does not establish that a separate service is running. The optional x402 demo uses two configured agent accounts as payer and payee."
+      ]
+    ],
+    "related": [
+      "underwriting",
+      "scoring",
+      "risk"
+    ]
+  },
+  "underwriting": {
+    "title": "Underwriting and score lifecycle",
+    "intro": "Follow a score from identity creation or refresh through signature collection, submission, and finalization.",
+    "sections": [
+      [
+        "Request your first score",
+        "Connect a wallet, select a network, and open Identity to create your CreditGraph identity. Connecting by itself does not create an identity or request a score. The app calls <code>POST /api/onboard</code> when you confirm creation. The backend checks for an existing token or mints one with its configured admin signer, then attempts initial underwriting."
+      ],
+      [
+        "Refresh an existing score",
+        "My credit offers Refresh score for an existing identity. This calls <code>POST /api/score/underwrite</code> on the selected network. With a new identity, onboarding can succeed even when underwriting fails. Check My credit and use Refresh score if the identity exists and the score attempt failed."
+      ],
+      [
+        "From calculation to submission",
+        "The backend computes the score and tier, stores a breakdown in MongoDB, and includes its reason hash in the signed result. The configured underwriters sign the same result for the selected chain and oracle. The backend verifies their authorization before submitting the score with its admin signer."
+      ],
+      [
+        "Submitted, pending, and finalized",
+        "The selected network’s scoring oracle defines the challenge period. During a nonzero period, the submission is pending and My credit shows when it can be finalized. If the period is zero, the backend attempts immediate finalization. Otherwise the app offers Finalize score once the window ends, and calls <code>POST /api/score/finalize</code>."
+      ],
+      [
+        "Check the current state",
+        "A submitted score and a finalized score are separate states. Read the pending submission with <code>GET /api/score/pending/{token_id}</code> and check the current score in My credit or Identity. The backend exposes <code>POST /api/score/challenge</code>. The current dashboard does not provide a challenge button."
+      ],
+      [
+        "Read a score explanation",
+        "Identity offers Score breakdown when the displayed score includes a reason hash. It loads the stored explanation through <code>GET /api/score/reason/{reason_hash}</code>. The reason lookup is keyed by hash, and the response identifies the network and score it describes."
+      ]
+    ],
+    "related": [
+      "identity",
+      "scoring",
+      "indexing"
+    ]
+  },
+  "scoring": {
+    "title": "Scoring inputs and limitations",
+    "intro": "Understand what the current credit heuristic measures, which inputs are simulated, and what a tier means for borrowing.",
+    "sections": [
+      [
+        "Inputs backed by chain data",
+        "Social attestations account for 20% of the score and draw on the combined attestation weight for the identity on the selected chain. Graduation accounts for 10% and uses the repayment streak and lifetime defaults. These reads can differ for the same wallet across networks."
+      ],
+      [
+        "Simulated and fixed inputs",
+        "Mobile-money regularity accounts for 35% and the wallet-history component accounts for 20%. Both are simulated values derived deterministically from the wallet address. They do not come from mobile-money records or a review of wallet activity. The identity KYC component accounts for 15% and uses a fixed value of 0.8. The current backend does not run a KYC check for this component."
+      ],
+      [
+        "How to interpret the explanation",
+        "The breakdown shows values, weights, and labels from the current heuristic. A label such as “Identity verified” reflects the fixed KYC component. It does not mean that the account holder passed a KYC check. Owning a CreditGraph identity token is separate from that label."
+      ],
+      [
+        "How the score becomes a tier",
+        "The backend combines the weighted signals into a score from 300 to 1,000. The current thresholds start tiers 2 through 5 at 580, 660, 740, and 820. These are implementation values and may change as the heuristic evolves."
+      ],
+      [
+        "Tier, credit limit, and headroom",
+        "A tier is one input to borrowing capacity. My credit shows the available headroom returned by the protocol after accounting for credit limit and exposure. Eligible vouches and repayment history can affect borrowing capacity, and a new loan also depends on available pool liquidity."
+      ]
+    ],
+    "related": [
+      "underwriting",
+      "identity",
+      "vouches",
+      "rates"
+    ]
+  },
   "rates": {
     "title": "Rates & liquidity",
     "intro": "Interpret the public market metrics.",
@@ -137,15 +249,55 @@
         "Integrate status and transactions",
         "Read wallet-scoped data after collecting the wallet address. Keep wallet approval, confirmation and indexing as separate UI stages. Include a safe way to report a failed or delayed read."
       ]
+    ],
+    "related": [
+      "indexing",
+      "underwriting",
+      "agents"
+    ]
+  },
+  "indexing": {
+    "title": "Transactions and indexing",
+    "intro": "Understand when a transaction appears in CreditGraph and how to check its status if the app is still catching up.",
+    "sections": [
+      [
+        "Wallet signing and confirmation",
+        "Borrowing, repaying, supplying, withdrawing, and managing vouches submit transactions through the connected wallet. Some actions first request USDC approval. The frontend checks the wallet account and network and waits for an onchain receipt. Identity creation and score submission are backend-signed operations initiated through the app."
+      ],
+      [
+        "How CreditGraph records wallet transactions",
+        "After confirmation, the frontend sends the transaction hash and selected chain to the relevant backend route. The backend looks up the receipt to verify the transaction. History routes use records in MongoDB, and the loan history endpoint checks onchain state when available. Pool and credit data also include direct reads from their contracts."
+      ],
+      [
+        "What the background indexer does",
+        "The backend runs a polling loop per configured chain when indexing is enabled. It scans block ranges for contract events and keeps a separate cursor for each network. It handles supported events for identities, score finalization, loans, attestations, graduation, and payment channels. A scan or write error can delay or leave a gap in indexed history."
+      ],
+      [
+        "What Activity shows",
+        "Activity is scoped to the selected network and connected wallet. It shows loan history and the attestations you gave. The Vouches screen separately displays Given and Received for your identity. If an entry is missing, check the network and wallet before treating it as a missing transaction."
+      ],
+      [
+        "Confirmed onchain but missing in Activity",
+        "Check the transaction in the selected network’s explorer. If the explorer shows confirmation and CreditGraph says it could not record the action, keep the chain and transaction hash and retry the read or contact the operator. Submitting the same action again can create a second transaction."
+      ],
+      [
+        "A market read has different dependencies",
+        "Markets reads current pool and rate data from the backend’s blockchain RPC connections. A market-unavailable message points to a failed data read and does not say whether your transaction succeeded. For an indexed-history issue, the operator should inspect the chain’s indexer cursor, RPC responses, and database state."
+      ]
+    ],
+    "related": [
+      "api",
+      "risk",
+      "underwriting"
     ]
   },
   "payments": {
     "title": "x402 demo",
-    "intro": "Understand the optional channel demonstration.",
+    "intro": "An optional testnet demonstration of a payment channel funded by one configured agent account and paid out to another.",
     "sections": [
       [
         "Open a testnet channel",
-        "On networks that expose the demo, open a channel from the protocol’s configured payer to its data collector. The demo uses testnet funds."
+        "In Markets, open Protocol reserves & underwriters. The x402 entry is available only on a testnet with a configured X402PaymentRouter. Connect a wallet to open the demo panel. The backend opens the channel with its configured agent accounts and testnet funds."
       ],
       [
         "Settle a payment",
@@ -153,8 +305,12 @@
       ],
       [
         "Channel lifecycle",
-        "The protocol also supports channel closure. The in-app demo currently illustrates opening and settling payments."
+        "The in-app demo shows opening and settling a channel. The backend also exposes a separate closure endpoint, <code>POST /api/x402/close</code>. The demo channel is separate from score submission and underwriting."
       ]
+    ],
+    "related": [
+      "agents",
+      "indexing"
     ]
   }
 }

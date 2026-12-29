@@ -8,8 +8,10 @@ import chapters from "./chapters.json";
 const groups = [
   ["Start here", ["overview", "identity"]],
   ["Using CreditGraph", ["borrow", "supply", "vouches"]],
+  ["Underwriting", ["agents", "underwriting", "scoring"]],
   ["Protocol", ["rates", "risk"]],
-  ["Build", ["api", "payments"]],
+  ["Build", ["api", "indexing"]],
+  ["Demos", ["payments"]],
 ];
 
 export default function DocsNavigation() {

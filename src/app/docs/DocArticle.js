@@ -12,7 +12,7 @@ function GuideCopy({ text }) {
 }
 
 export default function DocArticle({ topic }) {
-  const { title, intro, sections } = chapters[topic];
+  const { title, intro, sections, related = [] } = chapters[topic];
   const next = topics[topics.indexOf(topic) + 1];
   return (
     <>
@@ -32,8 +32,18 @@ export default function DocArticle({ topic }) {
             <h2>{heading}</h2><p><GuideCopy text={text} /></p>
           </section>
         ))}
+        {related.length > 0 && (
+          <nav className="split" aria-label="Related guides">
+            <h2>Related guides</h2>
+            <div className="docs-links">
+              {related.map((key) => (
+                <Link key={key} className="btn subtle" href={"/docs/" + key}>{chapters[key].title}</Link>
+              ))}
+            </div>
+          </nav>
+        )}
         <div className="split actions">
-          {next && <Link className="btn subtle" href={"/docs/" + next}>{chapters[next].title} <Icon name="arrow" /></Link>}
+          {next && next !== "payments" && <Link className="btn subtle" href={"/docs/" + next}>{chapters[next].title} <Icon name="arrow" /></Link>}
           <Link className="btn primary" href="/dashboard">Explore markets <Icon name="arrow" /></Link>
         </div>
       </article>

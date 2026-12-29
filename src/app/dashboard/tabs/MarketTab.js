@@ -106,6 +106,7 @@ export default function MarketTab({ walletAddress, requestWallet, setInteraction
           {agents.data?.agents?.length > 0 && <DetailsList rows={agents.data.agents.map((agent) => [
             shortAddress(agent.address), `${agent.active ? "Active" : "Offline"} · ${showUSDC(agent.stake_usdc)} staked`,
           ])} />}
+          <Link className="btn subtle topgap" href="/docs/agents">About underwriter agents <Icon name="link" /></Link>
           {canUseDemo && <button className="btn subtle topgap" onClick={openPaymentDemo}>
             {walletAddress ? "Open x402 demo" : "Connect wallet for x402 demo"}
           </button>}
