@@ -9,7 +9,8 @@
  * doesn't change.
  */
 
-import { getActiveChain, CHAIN_KIND } from "./chains";
+import { getActiveChain, getActiveChainKey } from "./chains";
+import { evmAdapter } from "./chains/evm-adapter";
 
 export { getActiveChain as activeChain }; // compatibility shim for legacy imports
 
@@ -18,7 +19,7 @@ function _chain() {
 }
 
 function _adapter() {
-  return _chain().adapter;
+  return getActiveChainKey() ? _chain().adapter : evmAdapter;
 }
 
 export const wallet = {

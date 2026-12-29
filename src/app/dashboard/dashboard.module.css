@@ -199,4 +199,17 @@
   font-size: 18px;
   font-weight: bold;
   margin-bottom: 24px;
+}:global(.workspace) .creditCard {
+ background: radial-gradient(ellipse at 95% 0%,#398c77,transparent 55%),linear-gradient(120deg,#163c34,#204c40);
+ color: #fff;
+ padding: clamp(24px,3vw,42px);
 }
+:global(.workspace) .creditCard .cardSubtitle,
+:global(.workspace) .creditCard .smallLabel {color:#b9d8ca}
+:global(.workspace) .creditCard .cardDivider {border-color:#ffffff38}
+:global(.workspace) .creditCard .tierValue {color:#92efc5}
+.walletBadge {background:#e4f2e9;color:#315047}
+.actionButton {background:#e4f2e9;color:#126c59}
+.smallLabel {color:#526b64}
+.creditCard .smallLabel {color:#b9d8ca}
+:global(.workspace) .creditCard > :not(:global(.credit-art)) {position:relative;z-index:1}

@@ -24,13 +24,21 @@ function _getBrowserProvider() {
   return new ethers.BrowserProvider(_eth());
 }
 
-async function _getSigner() {
+async function _getSigner(chain, owner) {
   const provider = _getBrowserProvider();
-  return await provider.getSigner();
+  if (chain && (await provider.getNetwork()).chainId !== BigInt(chain.id)) {
+    throw new Error(`Switch your wallet to ${chain.name} before signing.`);
+  }
+  const signer = await provider.getSigner();
+  if (owner && (await signer.getAddress()).toLowerCase() !== owner.toLowerCase()) {
+    throw new Error("The selected wallet account changed. Review the transaction again.");
+  }
+  return signer;
 }
 
 function _readOnlyProvider(chain) {
-  return new ethers.JsonRpcProvider(chain.rpcUrl);
+  if (chain.rpcUrl) return new ethers.JsonRpcProvider(chain.rpcUrl, chain.id);
+  return new ethers.BrowserProvider(_eth(), chain.id);
 }
 
 function _contractRO(chain, contractName, abi) {
@@ -39,10 +47,10 @@ function _contractRO(chain, contractName, abi) {
   return new ethers.Contract(addr, abi, _readOnlyProvider(chain));
 }
 
-async function _contractRW(chain, contractName, abi) {
+async function _contractRW(chain, contractName, abi, owner) {
   const addr = chain.contracts[contractName];
   if (!addr) throw new Error(`No address for ${contractName} on ${chain.name}`);
-  const signer = await _getSigner();
+  const signer = await _getSigner(chain, owner);
   return new ethers.Contract(addr, abi, signer);
 }
 
@@ -91,6 +99,7 @@ export const evmAdapter = {
     } catch (err) {
       // 4902 = chain not added; try adding it
       if (err.code === 4902) {
+        if (!chain.rpcUrl) throw new Error(`Add ${chain.name} (chain ID ${chain.id}) to your wallet, then switch networks.`);
         await _eth().request({
           method: "wallet_addEthereumChain",
           params: [{
@@ -134,8 +143,9 @@ export const evmAdapter = {
   // ----- Writes -----
 
   async sendTransaction(chain, contractName, abi, fnName, args = [], options = {}) {
-    const c = await _contractRW(chain, contractName, abi);
-    const tx = await c[fnName](...args, options);
+    const { owner, ...overrides } = options;
+    const c = await _contractRW(chain, contractName, abi, owner);
+    const tx = await c[fnName](...args, overrides);
     return {
       txHash: tx.hash,
       wait: async (confirmations = 1) => {
@@ -146,9 +156,9 @@ export const evmAdapter = {
     };
   },
 
-  async approveToken(chain, tokenAddress, spender, amountRaw) {
+  async approveToken(chain, tokenAddress, spender, amountRaw, owner) {
     const abi = ["function approve(address,uint256) returns (bool)"];
-    const signer = await _getSigner();
+    const signer = await _getSigner(chain, owner);
     const c = new ethers.Contract(tokenAddress, abi, signer);
     const tx = await c.approve(spender, amountRaw);
     return {

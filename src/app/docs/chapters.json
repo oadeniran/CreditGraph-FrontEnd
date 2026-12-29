@@ -1,0 +1,160 @@
+{
+  "overview": {
+    "title": "Overview",
+    "intro": "Browse CreditGraph before connecting a wallet.",
+    "sections": [
+      [
+        "What CreditGraph does",
+        "CreditGraph pairs an onchain identity with a USDC lending pool. A borrower’s score, tier, repayment history and eligible vouches help determine borrowing capacity. Liquidity providers supply the USDC that borrowers draw from."
+      ],
+      [
+        "Start with a network",
+        "Open Markets and pick the network you want to inspect. Compare liquidity, utilization and estimated rates before deciding whether to connect. Network selection changes the data view. When you prepare a transaction, verify that the wallet is on the selected network."
+      ]
+    ]
+  },
+  "identity": {
+    "title": "Credit identity & scoring",
+    "intro": "Create an identity and understand what your score controls.",
+    "sections": [
+      [
+        "Set up an identity",
+        "Connect a wallet, choose a network and request identity creation. CreditGraph creates a non-transferable identity NFT for that wallet on that network. A separate identity may be required to borrow on another network."
+      ],
+      [
+        "Underwriting and finalization",
+        "Underwriters evaluate signals and submit a score. Where a challenge window applies, the score may appear as pending until it can be finalized. Once available, the score breakdown shows the contributing factors, their weights and the explanation associated with the score."
+      ],
+      [
+        "Credit limit and headroom",
+        "The limit is your borrowing ceiling. Headroom is the amount still available after accounting for existing obligations and protocol constraints. Both can change when your score, vouches or loan balance changes."
+      ]
+    ]
+  },
+  "borrow": {
+    "title": "Borrow & repay",
+    "intro": "From choosing an amount to tracking your repayment.",
+    "sections": [
+      [
+        "Before borrowing",
+        "Choose a network and review its pool liquidity and estimated borrow rate. Connect your wallet, create a credit identity if needed, and check your available headroom. The pool also needs sufficient liquidity."
+      ],
+      [
+        "Review and confirm",
+        "Enter the amount and review the rate and repayment terms shown for the position before approving the transaction. A submitted transaction may take time to confirm and appear in your activity."
+      ],
+      [
+        "Repay a loan",
+        "Open My credit, choose an active loan and check the outstanding amount. Repayment may require USDC approval before the repayment transaction. On-time repayments contribute to graduation. Late or defaulted loans may affect borrowing capacity and bonded vouches."
+      ]
+    ]
+  },
+  "supply": {
+    "title": "Supply & withdraw",
+    "intro": "Understand your USDC position and pool shares.",
+    "sections": [
+      [
+        "Supply USDC",
+        "Review pool liquidity and the estimated supply rate on the selected network. Connect, enter an amount, approve token spending if prompted and confirm the supply transaction. You receive pool shares representing your position."
+      ],
+      [
+        "Read your position",
+        "cgUSDC is a share of the pool. Its redeemable value depends on pool performance. The displayed yield estimate can change with utilization and lending activity."
+      ],
+      [
+        "Withdraw USDC",
+        "Enter an amount within your redeemable position and the pool’s available liquidity. When most assets are lent out, you may need to withdraw less or wait for liquidity to return."
+      ]
+    ]
+  },
+  "vouches": {
+    "title": "Vouches & bonds",
+    "intro": "Understand what you commit when you back another wallet.",
+    "sections": [
+      [
+        "Create a vouch",
+        "Choose a recipient and bond amount. Check the recipient address and network before approving and confirming. The impact can depend on the attester’s tier and the bond’s remaining weight."
+      ],
+      [
+        "Track your commitments",
+        "Use Given and Received to check expiry, active status and remaining weight. The app can show the bond’s decay and its effect on credit while it remains active."
+      ],
+      [
+        "Revoke or reclaim",
+        "Request revocation and wait for the cooldown. Reclaim the eligible bond after it becomes available. A borrower default can slash a bond, so review outstanding exposure before vouching."
+      ]
+    ]
+  },
+  "rates": {
+    "title": "Rates & liquidity",
+    "intro": "Interpret the public market metrics.",
+    "sections": [
+      [
+        "Utilization",
+        "Utilization measures how much of the pool’s supplied capital is borrowed. It helps explain available liquidity and changes in the interest model."
+      ],
+      [
+        "Borrow APR",
+        "Borrowing rates vary by tier and utilization. The rate model can rise more steeply after its utilization threshold. Check the rate and terms in the transaction review."
+      ],
+      [
+        "Supply yield",
+        "The app displays estimated supply APR from the protocol. The estimate can change with utilization and lending activity. APR is an annualized rate and does not assume compounding."
+      ]
+    ]
+  },
+  "risk": {
+    "title": "Networks & risk",
+    "intro": "Check the network and understand where funds are exposed.",
+    "sections": [
+      [
+        "Mainnet and testnet",
+        "Network labels travel with the chain picker and transaction dialogs. Mainnet transactions use real assets. Testnet assets are for testing. Your wallet may need to switch networks before you sign."
+      ],
+      [
+        "Pool and bond risk",
+        "Smart-contract failures, borrower defaults and insufficient liquidity can affect positions. Vouching can expose the bond to slashing. An insurance fund can cover some losses subject to protocol rules and available reserves."
+      ],
+      [
+        "Data availability",
+        "Market data can load independently of the page. Keep navigation available during a delayed response and expose a retry next to the affected data. Check transaction progress in your wallet before submitting again."
+      ]
+    ]
+  },
+  "api": {
+    "title": "API quickstart",
+    "intro": "Discover the networks and read a pool before building a write flow.",
+    "sections": [
+      [
+        "Discover network context",
+        "Start with <code>GET /api/chains</code>. Use a returned network key when passing the <code>chain</code> query parameter. Keep chain IDs, asset addresses and network labels aligned with the selected network."
+      ],
+      [
+        "Read a market",
+        "<code>GET /api/market/overview</code> summarizes the market. Use <code>GET /api/pool/stats</code> for utilization and liquidity, and <code>GET /api/pool/apr-preview</code> for a tier-specific estimate."
+      ],
+      [
+        "Integrate status and transactions",
+        "Read wallet-scoped data after collecting the wallet address. Keep wallet approval, confirmation and indexing as separate UI stages. Include a safe way to report a failed or delayed read."
+      ]
+    ]
+  },
+  "payments": {
+    "title": "x402 demo",
+    "intro": "Understand the optional channel demonstration.",
+    "sections": [
+      [
+        "Open a testnet channel",
+        "On networks that expose the demo, open a channel from the protocol’s configured payer to its data collector. The demo uses testnet funds."
+      ],
+      [
+        "Settle a payment",
+        "Each settlement increases the cumulative amount claimed by the payee. The app displays the transaction and amount after confirmation."
+      ],
+      [
+        "Channel lifecycle",
+        "The protocol also supports channel closure. The in-app demo currently illustrates opening and settling payments."
+      ]
+    ]
+  }
+}

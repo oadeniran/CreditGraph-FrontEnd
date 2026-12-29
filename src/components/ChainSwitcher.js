@@ -1,168 +1,72 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { Icon } from "./Brand";
 import { useChain } from "@/lib/chainContext";
 
-/**
- * Compact chain picker for the dashboard header.
- * Click → dropdown of available chains → pick one → active chain switches.
- *
- * No MetaMask prompt on switch; NetworkGuard will offer that if/when needed.
- */
-export default function ChainSwitcher() {
-  const { activeChain, activeChainKey, chains, switchChain } = useChain();
-  const [open, setOpen] = useState(false);
-  const btnRef = useRef(null);
-  const menuRef = useRef(null);
+const chainMarks = { arbitrum_sepolia: "AR", monad_testnet: "MO", elysium_testnet: "EL", arc_mainnet: "AC" };
 
-  // Close on outside click
-  useEffect(() => {
-    if (!open) return;
-    function handle(e) {
-      if (
-        btnRef.current && !btnRef.current.contains(e.target) &&
-        menuRef.current && !menuRef.current.contains(e.target)
-      ) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handle);
-    return () => document.removeEventListener("mousedown", handle);
-  }, [open]);
-
-  // Close on escape
-  useEffect(() => {
-    if (!open) return;
-    function esc(e) { if (e.key === "Escape") setOpen(false); }
-    document.addEventListener("keydown", esc);
-    return () => document.removeEventListener("keydown", esc);
-  }, [open]);
-
-  if (!chains || chains.length === 0) return null;
-
-  const handlePick = (key) => {
-    setOpen(false);
-    if (key !== activeChainKey) switchChain(key);
-  };
-
-  const chainDot = (chain) => (
-    <span
-      aria-hidden
-      style={{
-        width: 8, height: 8, borderRadius: "50%",
-        background: _chainColor(chain.key),
-        display: "inline-block",
-        flexShrink: 0,
-      }}
-    />
+function ChainMark({ chain }) {
+  return (
+    <span className="chain" aria-hidden="true">
+      {chainMarks[chain.key] || chain.name.slice(0, 2).toUpperCase()}
+    </span>
   );
+}
+
+export default function ChainSwitcher({ disabled }) {
+  const { activeChain, activeChainKey, chains, switchChain, registryError, retryRegistry } = useChain();
+  const picker = useRef(null);
+  const trigger = useRef(null);
+
+  useEffect(() => {
+    function onOutside(event) {
+      if (picker.current?.open && !picker.current.contains(event.target)) picker.current.open = false;
+    }
+    document.addEventListener("pointerdown", onOutside);
+    return () => document.removeEventListener("pointerdown", onOutside);
+  }, []);
+
+  if (!activeChain) {
+    return registryError
+      ? <button type="button" className="btn subtle" onClick={retryRegistry}>Retry networks</button>
+      : <span className="btn subtle" role="status"><span className="spin" aria-hidden="true" /> Loading networks</span>;
+  }
+
+  if (disabled) return <span className="btn netbutton"><ChainMark chain={activeChain} />{activeChain.name}</span>;
 
   return (
-    <div style={{ position: "relative" }}>
-      <button
-        ref={btnRef}
-        onClick={() => setOpen((v) => !v)}
-        style={{
-          display: "flex", alignItems: "center", gap: 6,
-          padding: "4px 10px 4px 8px",
-          background: "#f0f0f0",
-          border: "1px solid transparent",
-          borderRadius: 12,
-          fontSize: 13, fontWeight: 500,
-          cursor: "pointer",
-          color: "var(--text-main)",
-        }}
-        aria-haspopup="menu"
-        aria-expanded={open}
-      >
-        {chainDot(activeChain)}
-        <span>{_shortName(activeChain.name)}</span>
-        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>▾</span>
-      </button>
-
-      {open && (
-        <div
-          ref={menuRef}
-          role="menu"
-          style={{
-            position: "absolute",
-            top: "calc(100% + 6px)",
-            right: 0,
-            minWidth: 220,
-            background: "white",
-            border: "1px solid #e5e7eb",
-            borderRadius: 10,
-            boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
-            zIndex: 100,
-            overflow: "hidden",
-          }}
-        >
-          <div style={{
-            padding: "8px 12px",
-            fontSize: 11,
-            color: "var(--text-muted)",
-            textTransform: "uppercase",
-            letterSpacing: 0.5,
-            borderBottom: "1px solid #f3f4f6",
-          }}>
-            Switch chain
-          </div>
-          {chains.map((chain) => {
-            const isActive = chain.key === activeChainKey;
-            return (
-              <button
-                key={chain.key}
-                role="menuitem"
-                onClick={() => handlePick(chain.key)}
-                style={{
-                  display: "flex", alignItems: "center", gap: 10,
-                  width: "100%",
-                  padding: "10px 12px",
-                  background: isActive ? "#fff7ed" : "transparent",
-                  border: "none",
-                  textAlign: "left",
-                  cursor: "pointer",
-                  fontSize: 14,
-                  color: "var(--text-main)",
-                }}
-                onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = "#f9fafb"; }}
-                onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
-              >
-                {chainDot(chain)}
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 500 }}>{chain.name}</div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                    Chain ID {chain.id}{chain.isTestnet ? " · Testnet" : ""}
-                  </div>
-                </div>
-                {isActive && (
-                  <span style={{ color: "var(--primary)", fontSize: 14 }}>✓</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
+    <details ref={picker} className="net" onKeyDown={(event) => {
+      if (event.key === "Escape" && picker.current.open) {
+        picker.current.open = false;
+        trigger.current.focus();
+      }
+    }}>
+      <summary ref={trigger} className="btn netbutton" aria-label={`Select network, current network ${activeChain.name}`}>
+        <ChainMark chain={activeChain} />{activeChain.name}<span className="chev"><Icon name="chevron" size={14} /></span>
+      </summary>
+      <div className="netmenu">
+        <div className="menutitle">Select network</div>
+        {chains.map((chain) => {
+          const selected = chain.key === activeChainKey;
+          return (
+            <button type="button" key={chain.key} className={`netrow ${selected ? "active" : ""}`} aria-pressed={selected}
+              onClick={() => {
+                switchChain(chain.key);
+                picker.current.open = false;
+                trigger.current.focus();
+              }}>
+              <ChainMark chain={chain} />
+              <span><span className="tdtitle">{chain.name}</span><span className="tdsub">Chain ID {chain.id}</span></span>
+              <span className="network-status">
+                <span className={`badge ${chain.isTestnet ? "neutral" : "amber"}`}>{chain.isTestnet ? "Testnet" : "Mainnet"}</span>
+                {selected && <span className="check"><Icon name="check" size={14} /></span>}
+              </span>
+            </button>
+          );
+        })}
+        <p className="menutitle">Changes the network you’re browsing.</p>
+      </div>
+    </details>
   );
-}
-
-// A couple of distinct dot colors so chains are visually distinguishable.
-// Falls back to orange for unknown chains.
-function _chainColor(key) {
-  const map = {
-    arbitrum_sepolia: "#28A0F0",
-    monad_testnet: "#9b5df0",
-    elysium_testnet: "#06b6d4",
-    optimism_sepolia: "#FF0420",
-    base_sepolia: "#0052FF",
-  };
-  return map[key] || "#f97316";
-}
-
-// "Arbitrum Sepolia" → "Arbitrum" when it fits better in the header pill.
-function _shortName(name) {
-  if (!name) return "Chain";
-  // Drop trailing " Sepolia" / " Testnet" to keep the pill compact
-  return name.replace(/\s+(Sepolia|Testnet|Mainnet)\s*$/, "");
 }

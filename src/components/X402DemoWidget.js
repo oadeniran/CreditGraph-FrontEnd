@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { explorerLink } from "@/lib/chains";
 import { usdc, shortAddress, shortHash } from "@/lib/format";
 import { toast } from "@/lib/toast";
+import { useChain } from "@/lib/chainContext";
 
 /**
  * Shows the x402 agent-to-agent payment story:
@@ -14,7 +15,8 @@ import { toast } from "@/lib/toast";
  *
  * Makes the agentic-economy claim concrete for judges.
  */
-export default function X402DemoWidget({ chainKey = "arbitrumSepolia" }) {
+export default function X402DemoWidget({ chainKey, onBusyChange }) {
+  const { activeChain } = useChain();
   const [channel, setChannel] = useState(null);
   const [cumulative, setCumulative] = useState(0); // USDC raw units
   const [busy, setBusy] = useState(false);
@@ -40,6 +42,7 @@ export default function X402DemoWidget({ chainKey = "arbitrumSepolia" }) {
 
   const handleOpen = async () => {
     setBusy(true);
+    onBusyChange?.(true);
     try {
       const ch = await api.demoOpenChannel();
       setChannel(ch);
@@ -50,11 +53,13 @@ export default function X402DemoWidget({ chainKey = "arbitrumSepolia" }) {
       toast.error("Couldn't open channel", e.message);
     }
     setBusy(false);
+    onBusyChange?.(false);
   };
 
   const handleSettle = async () => {
     if (!channel) return;
     setBusy(true);
+    onBusyChange?.(true);
     try {
       // Increment by $0.10 each time
       const next = cumulative + 100_000;
@@ -69,13 +74,14 @@ export default function X402DemoWidget({ chainKey = "arbitrumSepolia" }) {
       toast.error("Settle failed", e.message);
     }
     setBusy(false);
+    onBusyChange?.(false);
   };
 
   return (
     <div className="card">
       <h2 style={{ fontSize: 16, marginBottom: 4 }}>x402 agent payments</h2>
       <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12 }}>
-        Agent-to-agent micropayments on Arbitrum. Cumulative vouchers, one on-chain
+        Agent-to-agent micropayments on {activeChain?.name}. Cumulative vouchers, one on-chain
         settlement claims everything.
       </p>
 

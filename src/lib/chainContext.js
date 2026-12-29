@@ -1,168 +1,79 @@
-/**
- * React context for chain selection. Wraps the module-level chain registry
- * so components can:
- *   - render based on current chain
- *   - switch chains with persistence
- *   - block render until the registry is loaded from BE
- *
- * Place <ChainProvider> at the top of the app tree.
- */
-
 "use client";
 
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
-import {
-  hydrateChains,
-  listChains,
-  getChain,
-  getDefaultChainKey,
-  getActiveChainKey,
-  setActiveChainKey,
-  subscribeToChainChanges,
-  isChainRegistryReady,
-} from "./chains";
-import { API_URL } from "./config";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { api } from "./api";
+import { getActiveChainKey, getChain, hydrateChains, listChains, setActiveChainKey } from "./chains";
 
 const STORAGE_KEY = "creditgraph:active_chain";
-
 const ChainContext = createContext(null);
 
 export function useChain() {
-  const ctx = useContext(ChainContext);
-  if (!ctx) {
-    throw new Error("useChain() must be used inside <ChainProvider>");
-  }
-  return ctx;
+  const context = useContext(ChainContext);
+  if (!context) throw new Error("useChain requires ChainProvider");
+  return context;
 }
 
-/**
- * Chain-aware wrapper around the whole app.
- *
- * On mount:
- *   1. Fetches /api/chains from BE
- *   2. Hydrates the chain registry
- *   3. Restores last-used chain from localStorage (or default)
- *   4. Subscribes to chain changes so renders stay fresh
- */
-export function ChainProvider({ children, fallback }) {
-  const [ready, setReady] = useState(isChainRegistryReady());
-  const [tick, setTick] = useState(0); // bumped on chain change to force re-render
-  const [bootError, setBootError] = useState(null);
+function readPreference() {
+  try { return localStorage.getItem(STORAGE_KEY); }
+  catch { return null; }
+}
 
-  // --- Fetch registry from BE ---
+export function ChainProvider({ children }) {
+  const [chains, setChains] = useState([]);
+  const [activeChainKey, setActive] = useState(null);
+  const [registryError, setRegistryError] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const ready = Boolean(activeChainKey);
+
   useEffect(() => {
     if (ready) return;
     let cancelled = false;
+    let timer;
+    let attempts = 0;
 
-    (async () => {
+    async function discover() {
       try {
-        const res = await fetch(`${API_URL}/api/chains`);
-        if (!res.ok) throw new Error(`BE returned ${res.status}`);
-        const data = await res.json();
-
+        const data = await api.listChains();
         if (cancelled) return;
-
-        hydrateChains(data);
-
-        // Restore last-used chain if valid, else default
-        const stored = typeof window !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
-        const available = listChains().map((c) => c.key);
-        const activeKey = stored && available.includes(stored) ? stored : getDefaultChainKey();
+        const available = data.chains?.filter((chain) =>
+          typeof chain.key === "string" && Number(chain.chain_id) > 0 && typeof chain.name === "string"
+        );
+        if (!available?.length) throw new Error("No networks are available.");
+        const preferred = readPreference() || getActiveChainKey();
+        const fallback = available.find(({ key }) => key === data.default)?.key ?? available[0].key;
+        const activeKey = available.find(({ key }) => key === preferred)?.key ?? fallback;
+        hydrateChains({ chains: available, default: fallback });
         setActiveChainKey(activeKey);
-        setReady(true);
-      } catch (e) {
-        console.error("Failed to load chain registry:", e);
-        if (!cancelled) setBootError(e.message || String(e));
+        setChains(listChains());
+        setActive(activeKey);
+        setRegistryError(null);
+      } catch (error) {
+        if (cancelled) return;
+        setRegistryError(error);
+        timer = setTimeout(discover, Math.min(1000 * 2 ** attempts++, 12_000));
       }
-    })();
-
-    return () => { cancelled = true; };
-  }, [ready]);
-
-  // --- Subscribe to chain changes to force re-render of consumers ---
-  useEffect(() => {
-    const unsub = subscribeToChainChanges(() => setTick((t) => t + 1));
-    return unsub;
-  }, []);
-
-  // --- Switch to a different chain ---
-  const switchChain = useCallback((key) => {
-    try {
-      getChain(key); // throws if unknown
-      setActiveChainKey(key);
-      if (typeof window !== "undefined") {
-        localStorage.setItem(STORAGE_KEY, key);
-      }
-    } catch (e) {
-      console.error("switchChain failed:", e);
     }
-  }, []);
 
-  // --- Loading / error states ---
-  if (bootError) {
-    return (
-      <div style={{
-        padding: 40, textAlign: "center", fontFamily: "sans-serif",
-        display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-        minHeight: "60vh", color: "#991b1b",
-      }}>
-        <h2>Can't reach the server</h2>
-        <p style={{ fontSize: 14, color: "#6b7280", marginBottom: 24 }}>
-          CreditGraph tried to load supported chains from the backend and got:
-          <br />
-          <code>{bootError}</code>
-        </p>
-        <button
-          onClick={() => window.location.reload()}
-          style={{
-            padding: "10px 20px", background: "#f97316", color: "white",
-            border: "none", borderRadius: 8, cursor: "pointer", fontWeight: 600,
-          }}
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
+    discover();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [ready, retry]);
 
-  if (!ready) {
-    return fallback ?? <ChainBootSpinner />;
-  }
+  const retryRegistry = useCallback(() => setRetry((attempt) => attempt + 1), []);
+  const switchChain = useCallback((key) => {
+    if (!chains.some((chain) => chain.key === key)) return;
+    setActiveChainKey(key);
+    setActive(key);
+    try { localStorage.setItem(STORAGE_KEY, key); }
+    catch { /* Selection still works when storage is unavailable. */ }
+  }, [chains]);
 
-  const chains = listChains();
-  const activeKey = getActiveChainKey();
-  const activeChain = getChain(activeKey);
-
-  const value = {
-    activeChain,           // the full chain object
-    activeChainKey: activeKey,
-    chains,                // list of all available chains
-    switchChain,           // (key) => void
-    _tick: tick,           // for debugging; forces consumers to re-render
-  };
-
-  return <ChainContext.Provider value={value}>{children}</ChainContext.Provider>;
-}
-
-function ChainBootSpinner() {
+  const activeChain = activeChainKey ? getChain(activeChainKey) : null;
   return (
-    <div style={{
-      minHeight: "80vh",
-      display: "flex", flexDirection: "column",
-      alignItems: "center", justifyContent: "center",
-      gap: 20, fontFamily: "sans-serif",
-    }}>
-      <div style={{
-        width: 40, height: 40,
-        border: "3px solid #e5e7eb",
-        borderTopColor: "#f97316",
-        borderRadius: "50%",
-        animation: "cg-spin 0.8s linear infinite",
-      }} />
-      <style>{`
-        @keyframes cg-spin { to { transform: rotate(360deg); } }
-      `}</style>
-      <div style={{ fontSize: 14, color: "#6b7280" }}>Loading CreditGraph…</div>
-    </div>
+    <ChainContext.Provider value={{ activeChain, activeChainKey, chains, ready, registryError, retryRegistry, switchChain }}>
+      {children}
+    </ChainContext.Provider>
   );
 }

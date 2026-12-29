@@ -39,7 +39,8 @@ export function useTxFlow() {
       setState((s) => ({
         ...s,
         stage: "error",
-        errorStage: s.stage,
+        errorStage: err?.confirmed ? "indexing" : s.stage,
+        txHash: err?.txHash ?? s.txHash,
         error: errMsg,
       }));
       toast.error(title || "Transaction failed", errMsg);

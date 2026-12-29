@@ -1,53 +1,46 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 /**
- * Tiny SWR-lite. Wraps an async fetch with refresh, polling, and dependency
- * tracking. Use it instead of useEffect-+-useState-+-window.location.reload.
- *
- *   const { data, error, loading, refetch } = useChainData(
- *     () => api.getUserDashboard(address),
- *     [address],
- *     { pollMs: 0 }
- *   );
+ * Keep results scoped to a chain, wallet and page. A response for a previous
+ * selection can't populate the current view.
  */
 export function useChainData(fetcher, deps = [], options = {}) {
-  const { pollMs = 0, enabled = true } = options;
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const fetcherRef = useRef(fetcher);
-  fetcherRef.current = fetcher;
+  const { pollMs = 0, enabled = true, retryMs = 0 } = options;
+  const key = JSON.stringify([enabled, ...deps]);
+  const [response, setResponse] = useState(null);
+  const [revision, setRevision] = useState(0);
+  const refetch = useCallback(() => setRevision((previous) => previous + 1), []);
 
-  const refetch = useCallback(async () => {
+  useEffect(() => {
     if (!enabled) return;
-    try {
-      const result = await fetcherRef.current();
-      setData(result);
-      setError(null);
-    } catch (e) {
-      setError(e);
-    } finally {
-      setLoading(false);
-    }
-  }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+    let active = true;
+    let timer;
 
-  useEffect(() => {
-    if (!enabled) {
-      setLoading(false);
-      return;
+    async function load() {
+      let interval = pollMs;
+      try {
+        const data = await fetcher();
+        if (active) setResponse({ key, data, error: null });
+      } catch (error) {
+        if (active) {
+          setResponse((previous) => ({ key, data: previous?.key === key ? previous.data : null, error }));
+        }
+        interval = retryMs || interval;
+      }
+      if (active && interval > 0) timer = setTimeout(load, interval);
     }
-    setLoading(true);
-    refetch();
+
+    load();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+    // Callers declare the data identity via deps. Inline fetchers are intentional.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, ...deps]);
+  }, [key, enabled, revision, pollMs, retryMs]);
 
-  useEffect(() => {
-    if (!enabled || !pollMs) return;
-    const id = setInterval(refetch, pollMs);
-    return () => clearInterval(id);
-  }, [enabled, pollMs, refetch]);
-
-  return { data, error, loading, refetch };
+  const current = enabled && response?.key === key ? response : null;
+  return { data: current?.data ?? null, error: current?.error ?? null, loading: enabled && !current, refetch };
 }

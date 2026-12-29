@@ -20,11 +20,11 @@ import { getActiveChainKey } from "./chains";
  * query string) to any endpoint. Pass includeChain=false for chain-agnostic
  * endpoints like /api/health, /api/chains, /api/score/reason/:hash.
  */
-function _withChain(endpoint, includeChain = true) {
+function _withChain(endpoint, includeChain = true, selectedChain) {
   if (!includeChain) return endpoint;
   let key;
   try {
-    key = getActiveChainKey();
+    key = selectedChain ?? getActiveChainKey();
   } catch {
     // Registry not hydrated — let the request go without ?chain and BE will
     // use its default. Should only happen on very first page load.
@@ -37,17 +37,25 @@ function _withChain(endpoint, includeChain = true) {
 
 async function _fetchAPI(endpoint, options = {}) {
   const url = `${API_URL}${endpoint}`;
-  const headers = { "Content-Type": "application/json", ...options.headers };
-  const res = await fetch(url, { ...options, headers });
+  const headers = options.body ? { "Content-Type": "application/json", ...options.headers } : options.headers;
+  const isRead = !options.method || options.method === "GET";
+  const res = await fetch(url, {
+    ...options,
+    headers,
+    cache: "no-store",
+    signal: options.signal ?? (isRead ? AbortSignal.timeout(12_000) : undefined),
+  });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `API ${res.status}: ${endpoint}`);
+    const payload = await res.json().catch(() => ({}));
+    const error = new Error(typeof payload.detail === "string" ? payload.detail : `API request failed (${res.status})`);
+    error.status = res.status;
+    throw error;
   }
   return res.json();
 }
 
-const _postChained = (endpoint, body) =>
-  _fetchAPI(_withChain(endpoint), { method: "POST", body: JSON.stringify(body) });
+const _postChained = (endpoint, body, chainKey) =>
+  _fetchAPI(_withChain(endpoint, true, chainKey), { method: "POST", body: JSON.stringify(body) });
 
 const _getChained = (endpoint) =>
   _fetchAPI(_withChain(endpoint), { method: "GET" });
@@ -88,8 +96,8 @@ export const api = {
   getPendingScore: (tokenId) => _getChained(`/api/score/pending/${tokenId}`),
 
   // ----- Loans -----
-  borrowFunds: (payload) => _postChained(`/api/borrow`, payload),
-  repayLoan: (payload) => _postChained(`/api/repay`, payload),
+  borrowFunds: (payload, chainKey) => _postChained(`/api/borrow`, payload, chainKey),
+  repayLoan: (payload, chainKey) => _postChained(`/api/repay`, payload, chainKey),
   markLate: (loanId) => _postChained(`/api/loan/mark-late`, { loan_id: loanId }),
   markDefault: (loanId) => _postChained(`/api/loan/mark-default`, { loan_id: loanId }),
   getLoan: (loanId) => _getChained(`/api/loan/${loanId}`),
@@ -97,15 +105,15 @@ export const api = {
     _getChained(`/api/user/${walletAddress}/loans?page=${page}&size=${size}`),
 
   // ----- Attestations -----
-  attest: (payload) => _postChained(`/api/attest`, payload),
-  revokeAttestation: (payload) => _postChained(`/api/attest/revoke`, payload),
+  attest: (payload, chainKey) => _postChained(`/api/attest`, payload, chainKey),
+  revokeAttestation: (payload, chainKey) => _postChained(`/api/attest/revoke`, payload, chainKey),
   getAttestation: (attestationId) => _getChained(`/api/attestation/${attestationId}`),
   getAttestationHistory: (walletAddress, page = 1, size = 5, role = "given") =>
     _getChained(`/api/user/${walletAddress}/attestations?page=${page}&size=${size}&role=${role}`),
 
   // ----- Pool -----
-  supply: (payload) => _postChained(`/api/pool/supply`, payload),
-  withdraw: (payload) => _postChained(`/api/pool/withdraw`, payload),
+  supply: (payload, chainKey) => _postChained(`/api/pool/supply`, payload, chainKey),
+  withdraw: (payload, chainKey) => _postChained(`/api/pool/withdraw`, payload, chainKey),
   getPoolStats: () => _getChained(`/api/pool/stats`),
   getPoolBalance: (walletAddress) => _getChained(`/api/pool/balance/${walletAddress}`),
   getRateCurves: () => _getChained(`/api/pool/rates`),

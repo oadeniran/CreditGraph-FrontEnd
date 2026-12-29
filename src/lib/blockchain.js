@@ -27,24 +27,18 @@ function _adapter() {
   return _chain().adapter;
 }
 
-function _addrs() {
-  return _chain().contracts;
-}
-
-async function _approveUsdcIfNeeded(owner, spender, amountRaw) {
-  const chain = _chain();
-  const allowance = await _adapter().readContract(
+async function approveUsdcIfNeeded(chain, owner, spender, amountRaw) {
+  const adapter = chain.adapter;
+  const allowance = await adapter.readContract(
     chain,
     "USDC",
     ["function allowance(address owner, address spender) external view returns (uint256)"],
     "allowance",
     [owner, spender]
   );
-  if (BigInt(allowance) >= BigInt(amountRaw)) return null;
-
-  const result = await _adapter().approveToken(chain, chain.contracts.USDC, spender, amountRaw);
+  if (BigInt(allowance) >= BigInt(amountRaw)) return;
+  const result = await adapter.approveToken(chain, chain.contracts.USDC, spender, amountRaw, owner);
   await result.wait(1);
-  return result.txHash;
 }
 
 function _assertConnected(addr) {
@@ -57,6 +51,17 @@ function _assertConnected(addr) {
 // Public API
 // ----------------------------------------------------------------
 
+async function indexConfirmedTransaction(result, notify) {
+  try {
+    return await notify();
+  } catch (cause) {
+    throw Object.assign(
+      new Error("The network confirmed this transaction, but CreditGraph could not record it. Check the explorer before submitting again."),
+      { txHash: result.txHash, confirmed: true, cause }
+    );
+  }
+}
+
 export const txCoordinator = {
   // ============== USDC ==============
 
@@ -68,108 +73,115 @@ export const txCoordinator = {
   // ============== Borrow ==============
 
   async borrow(walletAddress, tokenId, amountUsdc, termDays = 30) {
+    const chain = _chain();
     _assertConnected(walletAddress);
     if (!tokenId || tokenId === 0) {
       throw new Error("You need a CreditGraph identity first.");
     }
     const amountRaw = usdcToRaw(amountUsdc);
-    const result = await _adapter().sendTransaction(
-      _chain(), "LoanManager", ABIS.LoanManager, "originate",
-      [BigInt(tokenId), amountRaw, BigInt(termDays)]
+    const result = await chain.adapter.sendTransaction(
+      chain, "LoanManager", ABIS.LoanManager, "originate",
+      [BigInt(tokenId), amountRaw, BigInt(termDays)], { owner: walletAddress }
     );
     const receipt = await result.wait(1);
-    const beResponse = await api.borrowFunds({
+    const beResponse = await indexConfirmedTransaction(result, () => api.borrowFunds({
       wallet_address: walletAddress, tx_hash: result.txHash,
-    });
+    }, chain.key));
     return { txHash: result.txHash, receipt, ...beResponse };
   },
 
   // ============== Repay ==============
 
   async repay(walletAddress, loanId, amountUsdc) {
+    const chain = _chain();
     _assertConnected(walletAddress);
     const amountRaw = usdcToRaw(amountUsdc);
-    await _approveUsdcIfNeeded(walletAddress, _addrs().LoanManager, amountRaw);
-    const result = await _adapter().sendTransaction(
-      _chain(), "LoanManager", ABIS.LoanManager, "repay",
-      [BigInt(loanId), amountRaw]
+    await approveUsdcIfNeeded(chain, walletAddress, chain.contracts.LoanManager, amountRaw);
+    const result = await chain.adapter.sendTransaction(
+      chain, "LoanManager", ABIS.LoanManager, "repay",
+      [BigInt(loanId), amountRaw], { owner: walletAddress }
     );
     await result.wait(1);
-    const beResponse = await api.repayLoan({
+    const beResponse = await indexConfirmedTransaction(result, () => api.repayLoan({
       wallet_address: walletAddress, tx_hash: result.txHash,
-    });
+    }, chain.key));
     return { txHash: result.txHash, ...beResponse };
   },
 
   // ============== Vouch (attest) ==============
 
   async vouch(walletAddress, subjectTokenId, bondUsdc, durationDays = 90, relType = "AJO") {
+    const chain = _chain();
     _assertConnected(walletAddress);
     const bondRaw = usdcToRaw(bondUsdc);
     const duration = BigInt(durationDays * 86400);
     const relTypeBytes32 = ethers.encodeBytes32String(relType);
-    await _approveUsdcIfNeeded(walletAddress, _addrs().SocialAttestation, bondRaw);
-    const result = await _adapter().sendTransaction(
-      _chain(), "SocialAttestation", ABIS.SocialAttestation, "attest",
-      [BigInt(subjectTokenId), bondRaw, duration, relTypeBytes32]
+    await approveUsdcIfNeeded(chain, walletAddress, chain.contracts.SocialAttestation, bondRaw);
+    const result = await chain.adapter.sendTransaction(
+      chain, "SocialAttestation", ABIS.SocialAttestation, "attest",
+      [BigInt(subjectTokenId), bondRaw, duration, relTypeBytes32], { owner: walletAddress }
     );
     await result.wait(1);
-    const beResponse = await api.attest({ tx_hash: result.txHash });
+    const beResponse = await indexConfirmedTransaction(result, () => api.attest({ tx_hash: result.txHash }, chain.key));
     return { txHash: result.txHash, ...beResponse };
   },
 
-  async requestRevoke(attestationId) {
-    const result = await _adapter().sendTransaction(
-      _chain(), "SocialAttestation", ABIS.SocialAttestation, "requestRevoke",
-      [BigInt(attestationId)]
+  async requestRevoke(attestationId, walletAddress) {
+    const chain = _chain();
+    const result = await chain.adapter.sendTransaction(
+      chain, "SocialAttestation", ABIS.SocialAttestation, "requestRevoke",
+      [BigInt(attestationId)], { owner: walletAddress }
     );
     await result.wait(1);
-    const beResponse = await api.revokeAttestation({
+    const beResponse = await indexConfirmedTransaction(result, () => api.revokeAttestation({
       attestation_id: Number(attestationId), tx_hash: result.txHash, action: "request",
-    });
+    }, chain.key));
     return { txHash: result.txHash, ...beResponse };
   },
 
-  async finalizeRevoke(attestationId) {
-    const result = await _adapter().sendTransaction(
-      _chain(), "SocialAttestation", ABIS.SocialAttestation, "revoke",
-      [BigInt(attestationId)]
+  async finalizeRevoke(attestationId, walletAddress) {
+    const chain = _chain();
+    const result = await chain.adapter.sendTransaction(
+      chain, "SocialAttestation", ABIS.SocialAttestation, "revoke",
+      [BigInt(attestationId)], { owner: walletAddress }
     );
     await result.wait(1);
-    const beResponse = await api.revokeAttestation({
+    const beResponse = await indexConfirmedTransaction(result, () => api.revokeAttestation({
       attestation_id: Number(attestationId), tx_hash: result.txHash, action: "finalize",
-    });
+    }, chain.key));
     return { txHash: result.txHash, ...beResponse };
   },
 
   // ============== Pool (ERC-4626) ==============
 
   async supply(walletAddress, amountUsdc) {
+    const chain = _chain();
     _assertConnected(walletAddress);
     const amountRaw = usdcToRaw(amountUsdc);
-    await _approveUsdcIfNeeded(walletAddress, _addrs().LendingPool, amountRaw);
-    const result = await _adapter().sendTransaction(
-      _chain(), "LendingPool", ABIS.LendingPool, "deposit",
-      [amountRaw, walletAddress]
+    await approveUsdcIfNeeded(chain, walletAddress, chain.contracts.LendingPool, amountRaw);
+    const result = await chain.adapter.sendTransaction(
+      chain, "LendingPool", ABIS.LendingPool, "deposit",
+      [amountRaw, walletAddress], { owner: walletAddress }
     );
     await result.wait(1);
-    const beResponse = await api.supply({
+    const beResponse = await indexConfirmedTransaction(result, () => api.supply({
       wallet_address: walletAddress, tx_hash: result.txHash,
-    });
+    }, chain.key));
     return { txHash: result.txHash, ...beResponse };
   },
 
   async withdraw(walletAddress, amountUsdc) {
+    const chain = _chain();
     _assertConnected(walletAddress);
     const amountRaw = usdcToRaw(amountUsdc);
-    const result = await _adapter().sendTransaction(
-      _chain(), "LendingPool", ABIS.LendingPool, "withdraw",
-      [amountRaw, walletAddress, walletAddress]
+    const result = await chain.adapter.sendTransaction(
+      chain, "LendingPool", ABIS.LendingPool, "withdraw",
+      [amountRaw, walletAddress, walletAddress], { owner: walletAddress }
     );
     await result.wait(1);
-    const beResponse = await api.withdraw({
+    const beResponse = await indexConfirmedTransaction(result, () => api.withdraw({
       wallet_address: walletAddress, tx_hash: result.txHash,
-    });
+    }, chain.key));
     return { txHash: result.txHash, ...beResponse };
   },
 
